@@ -1,5 +1,6 @@
 #pragma once
 #include "common.hpp"
+#include "terrace.hpp"
 // Re-project the fine work of the original engraved plate in camera space.
 // Fixed registration keeps the etched linework attached to the mountains.
 namespace engraving {
@@ -41,7 +42,7 @@ void project(cairo_surface_t*target,const Grade&k,lens::Mark camera) {
   for(int i=0;i<lens::width;i++){
     float x=camera.x+((i+.5f)/lens::width-.5f)*1440/camera.z;
     mx[i]=x*source.w/1440.f-.5f;
-    weight[i]=E(572,357,x)*land*.72f;
+    weight[i]=E(572,357,x)*land*.72f*(1-E(.25,7.2,k.t)*E(480,331,x));
     threshold[i]=ridge[std::clamp(int(x),0,1439)];
   }
   for(int j=0;j<lens::height;j++){
@@ -50,7 +51,7 @@ void project(cairo_surface_t*target,const Grade&k,lens::Mark camera) {
     if(!shore)break;
     unsigned *row=data+j*pitch;
     float py=y*source.h/684.f-.5f;
-    for(int i=0;i<lens::width && weight[i]>0;i++){
+    for(int i=0;i<lens::width*572/1440;i++){
       float v=E(threshold[i]+2,threshold[i]+14,y)*weight[i]*shore;
       if(v<.001f) continue;
       unsigned c=row[i];
@@ -63,7 +64,8 @@ void project(cairo_surface_t*target,const Grade&k,lens::Mark camera) {
 // Give the summit the same clear sky above it on the still and the motion
 // plate. Only the western ridge changes. The portal, surf, distant horizon
 // and both vertical edges stay registered, with no time-dependent scaling.
-void summit(cairo_surface_t *out){
+void summit(cairo_surface_t *out,float t=0){
+  float stay=1.f-E(.25,7.2,t); if(!stay)return;
   constexpr int w=lens::width,h=lens::height;
   constexpr int region=w*444/1440,rows=h*185/536;
   cairo_surface_flush(out);
@@ -83,7 +85,7 @@ void summit(cairo_surface_t *out){
     float m=E(rows,48,j);
     auto *row=data+j*pitch;
     for(int i=0;i<region;++i){
-      float u=j-m*shift[i];
+      float u=j-m*shift[i]*stay;
       if(u<0){
         int dx=int(-u*1.16f),r=int(-u*.37f);
         row[i]=data[r*pitch+i+dx];
@@ -146,6 +148,12 @@ cairo_surface_t* proof() {
   }
   cairo_surface_mark_dirty(sheet);
   summit(sheet);
+  // The foreground platform belongs to the very first exposure too.
+  auto *bank=cairo_create(sheet);
+  cairo_scale(bank,double(w)/W,double(h)/H);
+  auto *stone=loadPNG("stone.png");
+  terrace::draw(bank,stone,Grade(0));
+  cairo_surface_destroy(stone);cairo_destroy(bank);cairo_surface_flush(sheet);
   return sheet;
 }
 // Start on the very same plate as the cover. As a result a first decoded

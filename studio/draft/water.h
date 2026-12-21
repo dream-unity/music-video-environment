@@ -81,7 +81,7 @@ struct SeaState {
     explicit SeaState(float now):t(now){
         // Sheltered water is already active on frame zero. The calm in
         // each later section is a different interval between wind sets.
-        opening=.34f+.66f*ease(0,6.2f,t);
+        opening=.14f+.86f*ease(0,15.8f,t);
         breath=peak(t,12.66f,14.70f,16.85f);
         moon=ease(96,106,t)*ease(121,112,t);
         float rain=peak(t,21.66f,25.25f,29.41f);
@@ -103,7 +103,7 @@ struct SeaState {
                   +.9f*peak(t,251,255.88f,259.27f);
         float impact=peak(t,143.15f,145.17f,150.4f);
         float background=.48f+.12f*std::sin(.301f*t)+.08f*std::sin(.776f*t+.45f);
-        energy=background*(1-.88f*shelter)+.12f*breath+.12f*rain+.65f*rise+
+        energy=background*(1-.949f*shelter)+.12f*breath+.12f*rain+.65f*rise+
                .74f*tall+.53f*bend+.85f*impact;
         wind=(.75f+.23f*std::sin(.77f*t)+.17f*std::sin(1.485f*t))*(1-.74f*shelter);
         // A long swell needs enough fetch to curl. Exclude unbroken

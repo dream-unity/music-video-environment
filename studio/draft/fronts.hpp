@@ -1,4 +1,5 @@
 #pragma once
+#include "orogeny.hpp"
 // Moving cloud decks and the expanding column after the impact. These are
 // advected density fields rather than fades between still weather plates.
 namespace fronts {
@@ -243,6 +244,7 @@ inline void cloud(cairo_t*c,const Grade&k){
  days::Sun sun(t);
  static Divide divide;
  divide.expose((uint32_t*)cairo_image_surface_get_data(im),cairo_image_surface_get_stride(im)/4,k,sun);
+ massif::ridgeLine(im,k);
  for(int y=0;y<(ash>0 ? 322 : 200);y++){
     auto *p=(uint32_t*)(cairo_image_surface_get_data(im)+y*cairo_image_surface_get_stride(im));
     float Y=y*.026f+.41f*sn(y*.023f-t*.22f);
@@ -284,6 +286,7 @@ inline void cloud(cairo_t*c,const Grade&k){
       p[x]=rgb(r,g,b);
     }
  }
+ cairo_surface_mark_dirty(im);massif::spill(c,k,massif::Cycle(k));cairo_surface_flush(im);
  stratus(im,k);
  cairo_surface_mark_dirty(im);
  caldera(c,k);

@@ -1,5 +1,7 @@
 #pragma once
+#include "terrace.hpp"
 #include "world.hpp"
+#include "littoral.hpp"
 namespace tide {
 constexpr int pearl=0xfffae2,gold=0xffce6c,umber=0x593b22,shine=0xfffff4;
 void spark(cairo_t*c,double x,double y,double s,double a,int col=pearl) {
@@ -16,6 +18,7 @@ void orbit(cairo_t*c,double x,double y,double rx,double ry,double thickness,int 
  ink(c,col,a);cairo_set_line_width(c,thickness);cairo_stroke(c);
 }
 void skyart(cairo_t*c,const Grade& k){
+ littoral::expose(c,k);
  double n=k.night,t=k.t;
  if(n>.002) {
   for(int i=1;i<655;i++){
@@ -62,7 +65,7 @@ void skyart(cairo_t*c,const Grade& k){
 }
 void meteor(cairo_t*c,const Grade&k){
  double t=k.t;if(t<137.5||t>152)return;
- double b=B(t,137.62,139.41,142.94,143.45),u=fcl((t-137.62)/5.38);
+ double b=B(t,137.62,139.41,142.94,143.45),u=fcl((t-137.62)/5.28);
  double x=1405-291*u*u,y=16+281*u*u*u;
  if(b>.01){
    double len=66+201*u*u;
@@ -79,7 +82,7 @@ void meteor(cairo_t*c,const Grade&k){
    haze(c,x,y,95,95,0xffab46,b);haze(c,x,y,51,51,shine,b);
    dab(c,x,y,3+u*10,shine,b);
  }
- double p=max(t-143.,0.),a=E(142.88,143.14,t)*E(146.62,143.72,t);
+ double p=max(t-142.90,0.),a=E(142.78,142.90,t)*E(146.62,143.72,t);
  if(a<.001)return;
  double v=1-exp(-p*.68);
  haze(c,1114,296,390+370*v,372+296*v,0xffc669,.92*a);
@@ -102,7 +105,7 @@ void meteor(cairo_t*c,const Grade&k){
  haze(c,1114,285,158+101*v,124+122*v,shine,1.2*a*exp(-p*.98));
  haze(c,1114,268,99+86*v,98+91*v,0xffcf6a,1.6*a*exp(-p*1.11));
  for(int i=0;i<2;i++){
-   double z=p-i*.29;if(z<=0)continue;
+   double z=p-i*.445;if(z<=0)continue;
    double r=400*(1-exp(-z*.72));
    // The pressure front piles up a breaking wave, seen obliquely.
    for(int m=0;m<740;m++){
@@ -184,7 +187,7 @@ void shelf(cairo_t*c,cairo_surface_t*rock,double x,double y,double width,double 
 }
 void basebank(cairo_t*c,const Grade&k){
  static auto*rock=loadPNG("stone.png");
- print(c,rock,-121,263,922,306,.96);
+ terrace::draw(c,rock,k);
  // As the last buildings retreat, expose a granite rest for both feet
  // of the returning eagle. The high spot is at x1130, y325.
  double reveal=E(239.8,249.6,k.t);
