@@ -9,6 +9,10 @@ This repository supplies the landscape and lighting for *The Living Shore*. The 
 | `studio/draft/light.hpp`, `fronts.hpp`, `water.h`, `plants.hpp` | Atmosphere, clouds, waves and botanical motion |
 | `studio/draft/*.png`, `studio/night/`, `assets/` | Coastal and terrain plates, night sky, source print and legacy print |
 
+## Motion while buffering
+
+Edit `studio/draft/standby.css` for the reflected glints and waterfall spray shown over the still image. Run `node standby.cjs` from the assembled draft to refresh the player bundle or `node standby.cjs --check` to verify it. The cover command also refreshes the bundle. All motion stops when the film takes over or the viewer disables motion.
+
 ## Building the film
 
 Use the [music-video studio](https://github.com/dream-unity/music-video/tree/main/studio) to assemble this source with Life and Evolution. From the music-video checkout, run `python3 studio/assemble.py ../shore-build`. The build uses the commits in `studio/visuals.lock.json`. To test a new revision, update the environment pin in your local music-video checkout and assemble into a new directory. Run the motion checks before publishing.

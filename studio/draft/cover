@@ -37,3 +37,4 @@ const updated=source.replace(/(assets\/coast-(?:2904(?:-light)?\.webp|(?:hd|econ
 if(!updated.includes(ink.toString('base64'))) throw Error('Missing embedded cover');
 fs.writeFileSync(path,updated);
 NODE
+node standby.cjs
