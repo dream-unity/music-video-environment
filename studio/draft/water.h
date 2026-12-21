@@ -77,19 +77,39 @@ struct View {
     }
 };
 struct SeaState {
-    float t,opening,energy,rise,moon,glare,wind;
+    float t,opening,energy,rise,moon,glare,wind,shelter,breath,breakForce;
     explicit SeaState(float now):t(now){
-        opening=.13f*ease(-.21f,1.7f,t)+.87f*ease(.03f,4.2f,t);
-        // Surge, withdrawal, the lunar river, the flood, then a settling tide.
-        moon=ease(96,106,t)*ease(131,114,t);
-        rise=peak(t,41.7f,45.6f,54)+peak(t,133.5f,137.15f,144)+peak(t,192.8f,197.85f,205);
-        float tall=peak(t,59.7f,65.f,73)+peak(t,152,157.7f,164)+peak(t,222.3f,228,237)
-                   +.8f*peak(t,266.5f,270.1f,275);
-        float bend=peak(t,87,93,98)+peak(t,178,185,191)+peak(t,251,256,262);
-        energy=(.72f+.12f*std::sin(.301f*t)+.08f*std::sin(.776f*t+.45f)+.38f*rise+.48f*tall+.36f*bend)
-             *(1-.77f*moon)*(1-.65f*ease(272,277,t));
-        wind=.75f+.23f*std::sin(.77f*t)+.17f*std::sin(1.485f*t);
-        glare=.38f+.61f*peak(t,11,15,19)+1.32f*peak(t,43,45.8f,49)+1.8f*peak(t,49,53.5f,58)
+        // Sheltered water is already active on frame zero. The calm in
+        // each later section is a different interval between wind sets.
+        opening=.34f+.66f*ease(0,6.2f,t);
+        breath=peak(t,12.66f,14.70f,16.85f);
+        moon=ease(96,106,t)*ease(121,112,t);
+        float rain=peak(t,21.66f,25.25f,29.41f);
+        float stone=peak(t,27.06f,31.63f,37.54f);
+        float winter=peak(t,160,176.38f,184.80f);
+        float silence=peak(t,112.64f,119.32f,127.03f);
+        float ember=peak(t,198.76f,211.04f,218.88f);
+        float release=peak(t,93.10f,96.25f,101)+peak(t,184.80f,187.55f,193)
+                     +peak(t,255.88f,259.27f,266.22f);
+        float quiet=1-ease(21.4f,43.49f,t);
+        shelter=clamp(quiet-.28f*rain+.14f*stone+.87f*moon+.41f*silence+
+                      .54f*winter+.47f*ember+.42f*release+.9f*ease(270.19f,276.5f,t));
+        rise=peak(t,41.7f,44.30f,54)+peak(t,133.5f,136.23f,144)+peak(t,192.8f,197.15f,205);
+        // The first chorus opens the sea, the second rebounds from the
+        // impact. The third and reprise carry a longer swell into the coda.
+        float tall=peak(t,59.7f,64.87f,73)+.64f*peak(t,152,156.68f,164)
+                  +.8f*peak(t,222.3f,227.48f,237)+1.18f*peak(t,266.22f,270.19f,275);
+        float bend=peak(t,87,93.1f,96.25f)+.71f*peak(t,178,184.8f,187.55f)
+                  +.9f*peak(t,251,255.88f,259.27f);
+        float impact=peak(t,143.15f,145.17f,150.4f);
+        float background=.48f+.12f*std::sin(.301f*t)+.08f*std::sin(.776f*t+.45f);
+        energy=background*(1-.88f*shelter)+.12f*breath+.12f*rain+.65f*rise+
+               .74f*tall+.53f*bend+.85f*impact;
+        wind=(.75f+.23f*std::sin(.77f*t)+.17f*std::sin(1.485f*t))*(1-.74f*shelter);
+        // A long swell needs enough fetch to curl. Exclude unbroken
+        // capillary waves, which are handled by the reflection model.
+        breakForce=ease(.12f,.59f,energy)*ease(32.57f,42.88f,t);
+        glare=.38f+.64f*breath+1.32f*peak(t,43,45.83f,49)+1.8f*peak(t,49,53.5f,58)
             +.9f*peak(t,137,142,148)+.63f*moon+1.5f*ease(260,274,t);
     }
 };
@@ -118,7 +138,14 @@ struct ShelfTexture {
                 float h3=g.value((x-.32f*y)*.75f,.23f*y);
                 float base=166+17*h1+16*h2+14*h3+16*ease(227,308,y)+12*bell((h1+h2*.4f+h3*.4f)*4.f);
                 float mist=bell((y-(290-.112f*xx)+10*h1)/19.f);
-                float cliff=mix(base,224.f-4*h2,mist*.67f);
+                // Jointed basalt etched into the rock, with a lighter
+                // lip on each fracture and a thin illuminated ridge.
+                float seam=g.value((x-.42f*y+4*h1)*.22f,.096f*y)+.31f*h3;
+                float etch=27*bell((seam-.12f)*6)-23*bell((seam+.26f)*6);
+                float crag=33*bell((y-ridge+1.f)*.73f)-33*bell((y-ridge-1.1f)*.79f);
+                float crack=g.value(.098f*(x-.32f*y)+.37f*h1,.042f*y);
+                float recession=17*bell((crack+.17f)*4.7f)-27*bell((crack-.08f)*5.4f);
+                float cliff=mix(base+etch+crag+recession,224.f-4*h2,mist*.58f);
                 float light=mix(sky,cliff,ground)+4*g.at(x,y);
                 this->light[y-109][x-1080]=byte(min(246.f,light));
                 opacity[y-109][x-1080]=byte(255.f*clear+.5f);
@@ -131,7 +158,7 @@ inline void shelf(View view,const SeaState& s){
     for(int y=109;y<321;y++){
         int left=std::max(1080,1260-int(.81f*(y-108)));
         for(int x=left;x<W;x++){
-            float a=tex.opacity[y-109][x-1080]*s.opening*(1.f/255);
+            float a=tex.opacity[y-109][x-1080]*(1.f/255);
             paint(view.pixel(x,y),tex.light[y-109][x-1080],a);
         }
     }
@@ -159,7 +186,7 @@ inline void surface(View view,const SeaState& s){
     // Each row is contiguous in the surface's rest coordinates. Advance
     // phase by a complex rotation rather than calling trig for every point.
     const float t=s.t;
-    const float level=10*s.rise+2*std::sin(.585f*t+.1f)+1.3f*std::sin(.892f*t);
+    const float level=10*s.rise+7.4f*s.breath+2*std::sin(.585f*t+.1f)+1.3f*std::sin(.892f*t);
     const float sunX=mix(720+12*std::sin(.11f*t),900.f+4.f*(t-108.f),s.moon);
     // A fragmented sun road travels at the same bearing as the sky light.
     const days::Sun solar(t);
@@ -209,9 +236,8 @@ inline void surface(View view,const SeaState& s){
         float ry=176.f*std::log(foreshorten);
         float fade=ease(539,472,y);
         float lap=ease(345,411,y);
-        float base=s.opening*.81f+.09f*(1-s.opening);
-        float alphaMin=base+s.opening*(1-base)*lap;
-        float alphaMax=s.opening+.09f*(1-s.opening);
+        float alphaMin=.81f+.19f*lap;
+        float alphaMax=1;
         float edge=ease(301-level,311-level,y);
         float prev=192;
         for(int x=left;x<W;x+=2){
@@ -257,6 +283,38 @@ inline void surface(View view,const SeaState& s){
             float etched=clamp(1.f-abs(.31f-facet)*5.f);
             lum+=etched*(6.f+8*foam);
 
+            if(s.shelter>.001f) {
+                // Reflected promontories are read exclusively above the
+                // waterline, so they never pick up another reflected row.
+                // The shorter gravity waves modulate both the reflected
+                // ray and the width of its glint. Low wind leaves the
+                // distant cliffs legible between narrow ribbons of light.
+                float depth=max(0.f,y-302.f);
+                float distance=clamp(depth*.008f);
+                float angle=.61f*rough+.21f*ripple+.24f*fine;
+                float refY=296.f-.94f*depth+(6.f+28.f*distance)*angle;
+                float refX=x+(2.1f+7.f*distance)*(ripple+.28f*fine)+19*cross[x/2];
+                int px=std::clamp(int(refX),0,W-2),py=std::clamp(int(refY),0,286);
+                auto texel=view.pixel(px,py);
+                float u=clamp(refX-px),v=clamp(refY-py);
+                float reflection=mix(mix(texel[1],texel[5],u),mix(texel[view.step+1],texel[view.step+5],u),v);
+                float track=bell((x-sunX+41*angle)/(47+74*d));
+                float channel=ease(261.f,152.f,abs(x-720.f));
+                float cliff=mix(reflection,223,channel);
+                float slender=bell((angle+.12f)*6.72f);
+                float reflectance=.62f-.18f*distance;
+                float calm=mix(188+8*d,cliff,reflectance)-12*angle+4*ripple+3*fine+
+                          5*g.at(x,y)+9*slender-10*bell((angle-.15f)*8.47f);
+                // Copperplate lines are broken at the sloping facets.
+                // Their spacing opens toward the camera.
+                float ridge=g.value(.027f*x+.09f*t,.43f*offsetY-.65f*t+.27f*angle);
+                float hatch=19*bell((ridge-.27f)*5.f)-18*bell((ridge+.09f)*5.7f);
+                calm+=hatch+8*ripple+6*rough;
+                calm+=s.glare*(17*channel+29*track+26*slender*track)+
+                       power*path*(22+41*bright+32*slender);
+                // Keep the lunar halo intact as the tide goes slack.
+                lum=mix(lum,calm,s.shelter*(1-.48f*s.moon));
+            }
             float blend=ease(1045,1142,x);
             float a=coast*mix(alphaMin,alphaMax,blend);
             float out=mix(231.f,lum,fade);
@@ -334,9 +392,14 @@ struct FlowTex {
         return lerp(lerp(a[0],a[1],x),lerp(b[0],b[1],x),y);
     }
 };
+// Coverage of the waves in front of the far shore. The moving mountain
+// exposure uses this matte to keep those crests above the horizon.
+// It is cleared for every sample, including nonsequential seeks.
+inline byte breakerMatte[H][W];
+inline float foreground(int x,int y){return breakerMatte[y][x]*(1.f/255);}
 struct Strip {
     View view;
-    float flow;
+    float flow,accent;
     const Grain& field;
     const FlowTex& tex;
     inline void span(int y,const UV& l,const UV& r) const{
@@ -373,6 +436,10 @@ struct Strip {
             light=mix(light,230.f+20*lines,froth);
             light+=24*lace+9*lipFoam;
             paint(ptr,light,clamp(a));
+            if(accent>0){
+                byte& cover=breakerMatte[y][x];
+                cover=max(cover,byte(255*accent*clamp(a)+.5f));
+            }
         }
     }
     static inline UV tween(const UV& p,const UV& q,float n){
@@ -395,18 +462,24 @@ inline void breaker(View view,const SeaState& state,float age,int id,float scale
     if(age<=0||age>=1.16f)return;
     const Grain& g=grain();
     float t=state.t;
-    float pulse=state.opening*ease(0,.275f,age)*ease(1.16f,.87f,age);
+    float pulse=state.breakForce*ease(0,.275f,age)*ease(1.16f,.87f,age);
     if(pulse<=.00001f)return;
     float surf=state.energy;
-    float strength=scale*(.36f+.73f*surf)*(.91f+.18f*rnd(id*433u));
+    float strength=scale*(.12f+.89f*surf)*(.91f+.18f*rnd(id*433u));
+    // The outer shelf limits the overturning lip; surplus energy is shed
+    // as spray rather than letting the crest pass beyond the camera.
+    if(strength>.91f)strength=.91f+.19f*(1-std::exp(-5.26f*(strength-.91f)));
     // A strong set reaches the inlet while the smaller, later wave stays offshore.
-    float raised=peak(t,41.7f,45.6f,54);
+    float raised=peak(t,41.7f,44.3f,54);
     float reach=scale*(122.f+67.f*rnd(id*39u)+76.f*state.rise+20.f*surf+105*raised);
     float shift=1410.f-607*age-reach*ease(.0f,.57f,age);
 
     float velocity=t*24.f+2*std::sin(2.71f*t);
     static const FlowTex tex;
-    Strip renderer{view,velocity,g,tex};
+    float accent=peak(t,41.7f,44.30f,49.1f)+.45f*peak(t,133.5f,136.23f,139.59f)
+                +.66f*peak(t,143.15f,145.17f,151.75f)+peak(t,152,156.68f,161.8f)
+                +.73f*peak(t,178,184.80f,187.55f)+peak(t,222.3f,227.48f,232.86f);
+    Strip renderer{view,velocity,accent,g,tex};
     constexpr int N=50,M=76;
     UV last[N+1],row[N+1];
     const float steep=.26f+.16f*rnd(id+493);
@@ -495,9 +568,9 @@ inline void breaker(View view,const SeaState& state,float age,int id,float scale
 // the shelf on the sung “water rose”, “growing tall”, “tide” and “flood”.
 // Cubic Hermite interpolation preserves velocity between cue points.
 inline float groupClock(float t){
-    constexpr float sec[]={-6.f,4.2f,14.1f,24.6f,34.9f,44.4f,53.7f,64.98f,75.3f,83.9f,
-        93.24f,105.1f,116.8f,126.6f,136.1f,146.5f,156.99f,166.7f,175.9f,184.97f,197.2f,
-        206.3f,217.5f,227.77f,236.4f,247.8f,255.99f,269.73f,280.7f,291.f};
+    constexpr float sec[]={-6.f,4.2f,14.1f,24.6f,34.9f,44.3f,53.7f,64.87f,75.3f,83.9f,
+        93.10f,105.1f,116.8f,126.6f,136.23f,145.17f,156.68f,166.7f,175.9f,184.80f,197.15f,
+        206.3f,217.5f,227.48f,236.4f,247.8f,255.88f,270.19f,280.7f,291.f};
     constexpr int count=sizeof(sec)/sizeof(float);
     int i=1;while(i<count-3 && sec[i+1]<t)i++;
     float h=sec[i+1]-sec[i];
@@ -597,10 +670,10 @@ inline void inlet(View view,const SeaState& state){
         float dt=t-front.hit;
         if(dt<=-4.f||dt>=4.7f)continue;
         int id=int(front.hit*1024);
-        float strength=front.size*(.68f+.36f*state.energy);
+        float strength=front.size*(.68f+.36f*state.energy)*(1-.83f*state.shelter);
         float origin=404.f+10*rnd(id)-15.f*state.rise;
         float x0=768+7*rnd(id+1);
-        float rise=state.opening*ease(-4.f,-1.3f,dt)*ease(4.7f,2.47f,dt);
+        float rise=state.opening*(1-.94f*state.shelter)*ease(-4.f,-1.3f,dt)*ease(4.7f,2.47f,dt);
         float speed=93.f+24.f*rnd(id+23);
         float heading=.12f+.063f*rnd(id+45);
         float span=245+123*rnd(id+19);
@@ -706,8 +779,42 @@ inline void rainfall(View view,const SeaState& state){
         }
     }
 }
+// An incoming sheet pushes around the stone point in the first line.
+// At the turning point its speed reaches zero. Entrained foam then
+// drains down the slope behind the returning edge of the water.
+inline void breathe(View view,const SeaState& s){
+    float t=s.t;
+    float active=ease(11.63f,13.12f,t)*ease(18.45f,16.4f,t);
+    if(active<.001f)return;
+    const auto& g=grain();
+    for(int x=612;x<W;x++){
+        float dx=x-770,local=t-.00079f*abs(dx);
+        float advance=peak(local,12.51f,14.70f,17.44f);
+        float back=ease(14.7f,16.22f,local);
+        float delay=peak(local,12.72f,15.18f,18.3f);
+        float crest=349.f+.035f*dx+.00012f*dx*dx;
+        float slosh=5*g.value(.017f*x,.37f*t)+1.9f*g.value(.098f*x,-.61f*t);
+        float front=crest+72*advance+slosh;
+        float retreat=crest+72*delay+slosh;
+        float spread=9+12*advance;
+        float coverage=active*ease(612,808,x)*ease(1440,1110,x);
+        for(int y=max(336,int(front-2*spread));y<min(H,int(retreat+2*spread));y++){
+            float z=(y-front)/spread;
+            float foam=g.value(.071f*x,.34f*(y-front)+.58f*t)+.37f*g.value(.18f*x,1.13f*y-.91f*t);
+            float edge=bell((z-.22f*foam)*3.9f);
+            float line=bell((z+.67f-.19f*foam)*5.7f);
+            float wake=bell((y-retreat+3.f*foam)/5.9f);
+            float l=bell((z+.28f)*1.6f);
+            float lace=ease(-.31f,.34f,foam);
+            float value=192+63*edge+30*line-42*l+9*foam+29*wake;
+            float a=clamp(edge*(.59f+.51f*lace)+.28f*line+.68f*l+.56f*wake*back*lace);
+            paint(view.pixel(x,y),value,a*coverage);
+        }
+    }
+}
 inline void water(byte *img,int step,double time){
     View v{img,step};SeaState s((float)time);
-    shelf(v,s);surface(v,s);falls(v,s);swash(v,s);breakers(v,s);inlet(v,s);rainfall(v,s);
+    memset(breakerMatte,0,sizeof(breakerMatte));
+    shelf(v,s);surface(v,s);falls(v,s);swash(v,s);breakers(v,s);inlet(v,s);breathe(v,s);rainfall(v,s);
 }
 } // namespace ocean

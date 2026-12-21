@@ -110,6 +110,17 @@ cairo_surface_t* proof() {
   cairo_pattern_set_filter(cairo_get_source(cr),CAIRO_FILTER_BEST);
   cairo_paint(cr);cairo_destroy(cr);cairo_surface_flush(sheet);
   auto *pix=(unsigned*)cairo_image_surface_get_data(sheet);
+  // Sample the identical headland and still water as the first moving
+  // exposure. The full-resolution hatching of the sky and all the land
+  // outside the printed breaker remain untouched.
+  Texture lagoon;
+  lagoon.w=W; lagoon.h=H; lagoon.p.resize(W*H);
+  auto field=std::make_unique<unsigned[]>(W*H);
+  memcpy(field.get(),restored,sizeof(restored));
+  ocean::View coast{reinterpret_cast<unsigned char*>(field.get()),4*W};
+  ocean::SeaState dawn(0);
+  ocean::shelf(coast,dawn); ocean::surface(coast,dawn);
+  for(int i=0;i<W*H;i++)lagoon.p[i]=(field[i]>>8)&255;
   for(int j=0;j<h;j++)for(int i=0;i<w;i++){
     float x=1440*(i+.5f)/w,y=536*(j+.5f)/h;
     unsigned v=pix[j*w+i];
@@ -124,7 +135,14 @@ cairo_surface_t* proof() {
     float water=base.at(x+11*sn(y*.041f+.006f*x),378-.32f*(y-378)+1.25f*sn(.05f*x));
     float paper=231.5f+R(j*w+i)*2.1f+sn(x*.034f)*sn(y*.05f);
     float l=paper+E(477,371,y)*centre*.48f*(water-211);
-    pix[j*w+i]=rgb(ler(((v>>16)&255)+d,l+12,m),ler(((v>>8)&255)+d,l,m),ler((v&255)+d,l-19,m));
+    float cape=E(1077,1131,x)*E(112,172,y);
+    float bay=E(816,1008,x)*E(305,337,y);
+    float wet=std::max(cape,bay);
+    float glass=lagoon.at(x-.5f,y-.5f)+R(j*w+i)*3.f;
+    glass=ler(glass,paper,wipe);
+    pix[j*w+i]=rgb(ler(ler(((v>>16)&255)+d,l+12,m),glass+14,wet),
+                     ler(ler(((v>>8)&255)+d,l,m),glass,wet),
+                     ler(ler((v&255)+d,l-19,m),glass-21,wet));
   }
   cairo_surface_mark_dirty(sheet);
   summit(sheet);

@@ -1,20 +1,15 @@
 # True Nature · Environment
 
-This repository supplies the landscape and lighting for *The Living Shore*. The camera projects a fixed coastal print onto the 2904 × 1080 frame. The sea, sky, vegetation and weather change with the recording.
+The camera stays fixed on an engraved panoramic coast. The still and first moving exposure share a sheltered inlet. A whale and a single returning swash breathe together at 14.70 seconds. The wind rises gradually after the first verse.
 
-| Location | Responsibility |
+| Source under `studio/draft` | Role |
 | --- | --- |
-| `studio/draft/world.hpp`, `common.hpp`, `daylight.h` | Shared geometry, scene state, lighting cues and plate loading |
-| `studio/draft/lens.h`, `print.hpp`, `cover` | Projection, restored mountain detail and poster generation |
-| `studio/draft/light.hpp`, `fronts.hpp`, `water.h`, `plants.hpp` | Atmosphere, clouds, waves and botanical motion |
-| `studio/draft/*.png`, `studio/night/`, `assets/` | Coastal and terrain plates, night sky, source print and legacy print |
+| `world.hpp`, `common.hpp`, `daylight.h` | Plate loading, geometry, sun and exposure cues |
+| `lens.h`, `print.hpp`, `cover` | Locked 2904 × 1080 projection, summit detail and still |
+| `water.h`, `coastline.hpp` | Wave field, reflections, banks, rail, rainfall, meteor, impact and inundation |
+| `salt.hpp` | Close view of the timber, cubic salt crystals and the first drops of rain |
+| `fronts.hpp`, `squall.hpp`, `light.hpp` | Uplift, drainage, ash, volcanic heat, changing snowline, mist and aurora |
+| `standby.css`, `standby.cjs` | Existing player standby source and bundling tool |
+| `*.png`, `../night/`, `../../assets/` | Original terrain, sky and coastal print materials |
 
-## Motion while buffering
-
-Edit `studio/draft/standby.css` for the reflected glints and waterfall spray shown over the still image. Run `node standby.cjs` from the assembled draft to refresh the player bundle or `node standby.cjs --check` to verify it. The cover command also refreshes the bundle. All motion stops when the film takes over or the viewer disables motion.
-
-## Building the film
-
-Use the [music-video studio](https://github.com/dream-unity/music-video/tree/main/studio) to assemble this source with Life and Evolution. From the music-video checkout, run `python3 studio/assemble.py ../shore-build`. The build uses the commits in `studio/visuals.lock.json`. To test a new revision, update the environment pin in your local music-video checkout and assemble into a new directory. Run the motion checks before publishing.
-
-The browser plays the finished release without fetching this repository. Keep the source paths intact and publish cover changes with their matching player hashes.
+The plant code and fern plate have moved to Life. Use the matching [Evolution draft and assembly instructions](https://github.com/dream-unity/music-video-evolution/tree/draft/true-nature-deep-time). The assembler reads the existing recording and never changes the deployed film. Distributing the source across repositories does not add browser requests.

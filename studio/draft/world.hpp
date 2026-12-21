@@ -57,7 +57,7 @@ struct Texture {
  }
 };
 Texture base,sky,future[3];
-float ridge[W],plasma[W],rad[H][W],coastmask[H][W];
+float ridge[W],plasma[W],rad[H][W],coastmask[H][W],openSky[H][W];
 uint32_t restored[H][W],sea[H][W];
 float unit[16384];
 unsigned int color[512];
@@ -99,7 +99,7 @@ void setup(){
      restored[y][x]=rgb(b+14,b,b-21);
      float soft=E(275,533,x); float edge=E(-2-soft*12,3+soft*5,ridge[x]-y+plasma[x])*E(200,172,y);
      if(x>1095)edge*=1-E(1120,1390,x)*E(120,197,y)*.53;
-     coastmask[y][x]=edge*E(147,157,rad[y][x]);
+     openSky[y][x]=coastmask[y][x]=edge*E(147,157,rad[y][x]);
    }
  }
 }
@@ -218,8 +218,14 @@ void atmosphere(cairo_t*cr,const Grade &k) {
  float slopeLight=B(t,110.5,114.8,119.2,123.1);
  float sunClock=t*.48+9*E(114.5,119.43,t);
  float coldLight=B(t,170.3,176.35,181.44,186.33);
- float shine[W],elev[W],sunLight[W],slope[W],edge[W],aurora[W],ray[W];
+ // Snow is deposited first in shaded gullies. In the last chorus the
+ // distant ice repeatedly reaches the lower peaks and recedes again.
+ float season=B(t,203.81,218.88,252,263);
+ float iceLine=25+89*k.glacier+season*(61+49*sn(.88f*(t-202.f)+.0083f*sq(t-202.f)));
+ float snowMask=fcl(k.glacier+season+.44f*B(t,3,9.2,13.12,19.9));
+ float shine[W],elev[W],sunLight[W],slope[W],edge[W],aurora[W],ray[W],frost[W];
  for(int x=0;x<W;x++){
+    frost[x]=iceLine+11*plasma[x]+7*sn(.047f*x+.66f*t);
     shine[x]=gs((x-sunX)/275.f);
     elev[x]=20*sin(.0065*x+phase*.7)+6*sin(.022*x+.2*t);
     sunLight[x]=gs((x-sunX)/81.f);
@@ -241,11 +247,11 @@ void atmosphere(cairo_t*cr,const Grade &k) {
     float stretch=1+.014*sn(phase*.73f+1.5708f);
     for(int x=0;x<W;x++){
       float L=(sea[y][x]>>8)&255,r=rad[y][x];
-      float keep=E(146,158,r),field=coastmask[y][x];
+      float keep=E(146,158,r),field=openSky[y][x];
       if(epoch>.001f && keep>.001f){
         // Irregular advancing front rather than a hard linear dissolve.
         float arrival=epoch+(epoch*(1-epoch))*(.58f*sn(drift+.008f*x)+.27f*sn(.04f*x+.027f*y+t*.27f));
-        float blend=arrival*keep*edge[x]*tideMask;
+        float blend=arrival*keep*edge[x]*tideMask*(1-ocean::foreground(x,y));
         if(blend>.001f){
           float ty=ler(y,west-elev[x]*.29*descent,E(0,56,y));
           float tx=ler(x,(x-720)*stretch+720,E(0,64,min(x,1439-x)));
@@ -281,6 +287,12 @@ void atmosphere(cairo_t*cr,const Grade &k) {
         float cloud=sn(.0131*x+drift-sunClock)*.35f+sn(.026f*x+.013*y-1.8*sunClock)*.25f;
         L+=slope[x]*earth*cloud;
       }
+      if(snowMask>.001f&&x<321&&y<183){
+        float snow=snowMask*(1-field)*E(321,246,x)*E(183,141,y);
+        float catchment=frost[x]-y+(.45f*(L-153.f))+4*R(y*W+x);
+        float deposit=snow*E(-22,19,catchment)*E(64,199,L);
+        L=ler(L,159+.39f*L,deposit*.77f);
+      }
       if(cloudDark>.001f) {
         float ash=sn(.012f*x+2*drift+t)*.6f+sn(.024f*x-.019*y+t*1.6f)*.29f;
         L=ler(L,34+L*.32f+ash*19.f,cloudDark);
@@ -302,12 +314,22 @@ void atmosphere(cairo_t*cr,const Grade &k) {
       float surf=E(206,339,y)*E(142,177,r);
       float nightTint=n*field;
       float sunset=dusk[x]*outside*E(351,121,y)*(1-field)*(1-surf);
+      // A folded, ray-structured curtain rolls across the cold sky
+      // on the two "unfolding" notes, clear of the engraved circles.
+      float green=0,violet=0;
+      if(coldLight>.001f&&field>.001f){
+         float v=y-aurora[x]-32;
+         float curtain=coldLight*field*E(195,113,y)*E(-119,-46,v)*E(13,-5,v);
+         float fine=ray[x]+7*sn(.27f*x+.063f*y+.54f*t);
+         green=curtain*(.54f+.023f*fine)*gs((v+9)*.039f);
+         violet=curtain*gs((v+46)*.031f);
+      }
       int level=clamp(int(2*L),0,511);
       const unsigned plate=color[level];
       float blue=n*surf;
-      p[x]=rgb(((plate>>16)&255)+21*sunset-31*nightTint-8*blue,
-               ((plate>>8)&255)+2*sunset-9*nightTint-3*blue,
-               (plate&255)-22*sunset+27*nightTint+10*blue);
+      p[x]=rgb(((plate>>16)&255)+21*sunset-31*nightTint-8*blue-14*green+21*violet,
+               ((plate>>8)&255)+2*sunset-9*nightTint-3*blue+46*green,
+               (plate&255)-22*sunset+27*nightTint+10*blue+14*green+22*violet);
     }
  }
  pelagic(data,t);
