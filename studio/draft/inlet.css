@@ -2,7 +2,7 @@
    subtree runs no animations, even when the video element remains mounted. */
 .coast-veil {display:none}
 @media (prefers-reduced-motion:no-preference) {
-  .coast-frame.rippling:not(.filming) .coast-veil {
+  .coast-frame.rippling[data-phase]:not(.filming) .coast-veil {
     display:block; position:absolute; inset:0; z-index:2; pointer-events:none;
   }
 }
@@ -18,12 +18,12 @@
     radial-gradient(ellipse 18% 2% at 30% 49%,#5864657a,transparent),
     radial-gradient(ellipse 18% 4% at 69% 66%,#ffffecc9,transparent),
     radial-gradient(ellipse 21% 8% at 25% 63%,#fefce3a4,transparent);
-  animation:inlet 5.9s ease-in-out -1s infinite;
+  animation:inlet 5.9s ease-in-out infinite;
 }
 [data-phase=sea] .coast-veil::before {animation-duration:3.6s}
 [data-phase=ice] .coast-veil::before {animation-duration:8.7s}
 @keyframes inlet {
-  0%,100% {opacity:.16; transform:translate(2%,-34%) scale(.75)}
+  0%,100% {opacity:0; transform:translate(2%,-34%) scale(.75)}
   38% {opacity:.94; transform:translate(-5%,25%) scale(1.1) rotate(-4deg)}
   61% {opacity:.53; transform:translate(-6%,33%) rotate(-5deg)}
 }
