@@ -12,7 +12,8 @@ The camera stays fixed on an engraved panoramic coast. The still and first movin
 | `littoral.hpp` | Three successive headlands, nine cave sites, erosion, gravitational collapse and spray |
 | `terrace.hpp` | The foreground rock platform, fresh sandstone beds, ash burial and flood scour |
 | `fronts.hpp`, `squall.hpp`, `light.hpp` | Uplift, drainage, ash, volcanic heat, changing snowline, mist and aurora |
-| `standby.css`, `standby.cjs` | Existing player standby source and bundling tool |
+| `surf.js` | Time-varying current, perspective wavefronts and falling water during a movie outage |
+| `standby.cjs`, `standby.css`, `inlet.css` | Assemble the three inline layers and provide motion in browsers without canvas |
 | `*.png`, `../night/`, `../../assets/` | Original terrain, sky and coastal print materials |
 
 The plant code and fern plate have moved to Life. Use the matching Evolution release and the assembly instructions in its README. The assembler reads the existing recording and never changes the deployed film. Distributing the source across repositories does not add browser requests.

@@ -2,7 +2,7 @@
    subtree runs no animations, even when the video element remains mounted. */
 .coast-veil {display:none}
 @media (prefers-reduced-motion:no-preference) {
-  .coast-frame.rippling[data-phase]:not(.filming) .coast-veil {
+  .coast-frame.rippling[data-phase]:not(.filming):not([data-ink]) .coast-veil {
     display:block; position:absolute; inset:0; z-index:2; pointer-events:none;
   }
 }
