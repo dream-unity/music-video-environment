@@ -1,0 +1,29 @@
+/* Overlay the print without repainting, stretching or moving it. A hidden
+   subtree runs no animations, even when the video element remains mounted. */
+.coast-veil {display:none}
+@media (prefers-reduced-motion:no-preference) {
+  .coast-frame.rippling:not(.filming) .coast-veil {
+    display:block; position:absolute; inset:0; z-index:2; pointer-events:none;
+  }
+}
+.coast-veil::before,.coast-veil::after {
+  content:''; position:absolute;
+}
+/* Oblique wave trains spread out towards the near shingle. The crest
+   steepens on the inward stroke and the much slower swash drains back. */
+.coast-veil::before {
+  left:52%; top:62%; width:45%; height:14%;
+  background:
+    radial-gradient(ellipse 27% 4% at 35% 43%,#fffef0e0,transparent),
+    radial-gradient(ellipse 18% 2% at 30% 49%,#5864657a,transparent),
+    radial-gradient(ellipse 18% 4% at 69% 66%,#ffffecc9,transparent),
+    radial-gradient(ellipse 21% 8% at 25% 63%,#fefce3a4,transparent);
+  animation:inlet 5.9s ease-in-out -1s infinite;
+}
+[data-phase=sea] .coast-veil::before {animation-duration:3.6s}
+[data-phase=ice] .coast-veil::before {animation-duration:8.7s}
+@keyframes inlet {
+  0%,100% {opacity:.16; transform:translate(2%,-34%) scale(.75)}
+  38% {opacity:.94; transform:translate(-5%,25%) scale(1.1) rotate(-4deg)}
+  61% {opacity:.53; transform:translate(-6%,33%) rotate(-5deg)}
+}
