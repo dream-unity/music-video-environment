@@ -82,6 +82,13 @@ inline void setupWaves(){
  for(int i=0;i<16384;i++)unit[i]=sinf(tau*i/16384.);
 }
 const Pt ridgepts[]={{0,64},{17,64},{29,76},{45,62},{53,57},{69,64},{78,53},{93,60},{111,43},{121,32},{131,38},{164,8},{188,29},{204,34},{215,54},{232,52},{235,58},{247,56},{282,100},{307,124},{318,117},{332,127},{352,117},{366,110},{380,123},{399,138},{408,141},{425,149},{439,149},{449,163},{472,166},{484,182},{498,181},{510,184},{527,192},{543,200},{1441,200}};
+// The print has two gulls. Include the full span of each primary feather
+// in the opening sky repair, including the outer ink beyond the body.
+inline float flightInk(float x,float y){
+ float large=E(38,32,abs(x-1029))*E(16,11,abs(y-87+.404f*(x-1029)));
+ float small=E(26,21,abs(x-966))*E(13,9,abs(y-126+.49f*(x-966)));
+ return max(large,small);
+}
 void setup(){
  base.read("coast.png");
  sky.w=2172;sky.h=724;sky.p.resize(2172*724);
@@ -217,6 +224,17 @@ void atmosphere(cairo_t*cr,const Grade &k) {
  // The water model samples the clean engraved plate with a fresh phase
  // at every frame. Match its ink to the changing light just once, below.
  memcpy(sea,restored,sizeof(sea));
+ // During takeoff the low sun can reveal the original etched wingtips.
+ // Continue cloud hatching through them until the night sky takes over.
+ if(t<4){
+   float morning=1-E(2.7,4,t);
+   for(int y=54;y<155;++y)for(int x=935;x<1070;++x){
+     float a=flightInk(x,y)*morning;
+     if(a<=0)continue;
+     float l=ler((sea[y][x]>>8)&255,base.at(x,y-31)+R(y*W+x)*3,a);
+     sea[y][x]=rgb(l+14,l,l-21);
+   }
+ }
  ocean::water(reinterpret_cast<unsigned char*>(sea),W*4,t);
  float warm=.6+.27*sin(.12*t+1.3)-.1*cos(.38*t)+.18*k.jungle;
  float glacier=k.glacier;

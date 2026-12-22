@@ -193,10 +193,40 @@ void open(cairo_surface_t *out,double t){
   double opacity=posterOpacity(t);
   if(opacity<=0)return;
   static auto *sheet=proof();
+  // Hand the two printed silhouettes to their animated counterparts
+  // while their bodies still coincide. Let the rest of the sky develop
+  // at its own speed. Blending the whole plate for .92 s duplicates them.
+  constexpr int x0=1870,y0=0,nx=300,ny=318;
+  auto *data=(unsigned*)cairo_image_surface_get_data(out);
+  int pitch=cairo_image_surface_get_stride(out)/4;
+  static unsigned live[ny][nx];
+  for(int j=0;j<ny;++j)memcpy(live[j],data+(j+y0)*pitch+x0,nx*sizeof(unsigned));
   auto *cr=cairo_create(out);
   cairo_set_source_surface(cr,sheet,0,0);
   cairo_paint_with_alpha(cr,opacity);
   cairo_destroy(cr);cairo_surface_flush(out);
+  if(t<=0)return;
+  float takeover=E(0,.20,t);
+  const auto *paper=(const unsigned*)cairo_image_surface_get_data(sheet);
+  const int row=cairo_image_surface_get_stride(sheet)/4;
+  for(int j=90;j<ny;j++)for(int i=0;i<nx;i++){
+    float x=(x0+i+.5f)*W/lens::width,y=(y0+j+.5f)*H/lens::height;
+    float a=takeover*flightInk(x,y);
+    if(a<=0)continue;
+    unsigned &dst=data[(j+y0)*pitch+x0+i],src=live[j][i];
+    // Keep the same cloud exposure on both sides of the ink. Take
+    // the paper grain from unoccupied sky one wing chord higher and
+    // subtract its moving background before adding the new silhouette.
+    unsigned base=paper[(j-62)*row+i+x0];
+    auto channel=[&](int bit){
+      float clear=0;
+      for(int k=-4;k<=4;k++)clear+=(live[j-62+k][i]>>bit)&255;
+      float ink=((src>>bit)&255)+opacity*(((base>>bit)&255)-clear/9);
+      return ler((dst>>bit)&255,ink,a);
+    };
+    dst=rgb(channel(16),channel(8),channel(0));
+  }
+  cairo_surface_mark_dirty(out);
 }
 int poster(const char *file) {
   auto *sheet=proof();
