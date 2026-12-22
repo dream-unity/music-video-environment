@@ -31,7 +31,7 @@ struct Exposure {
             float frost=tide::future[2].at(u,v-14);
             float canopy=tide::future[1].at(1274+abs(fmodf((x-1116),148.f)),199+abs(fmodf(y-199,18.f)));
             float slab=sn(.52f*level)+.35f*sn(.95f*level);
-            float l=144+.68f*(stone-162)+25*joint+14*rough+7*grain+18*lip
+            float l=143+.76f*(stone-162)+26*joint+17*rough+9*grain+22*lip
                     -24*gs(4*(slab+.85f))+19*gs(6*(slab-.77f));
             field[j][i]={l,f,4.43f*joint+2.8f*rough+2*grain,rough,canopy,frost};
         }
@@ -57,13 +57,23 @@ inline void collapse(cairo_t*c,const Window&w,float t,float level,float strength
         if(u<0)continue;
         float xc=w.x+w.half*.73f*R(j+15),x=xc+29*u*R(2*j+3);
         float y=level-w.apex*(.9f+.31f*rn(4*j+8))+196*u*u;
-        float d=.72+3.54f*rn(j+74);
+        // The roof breaks into angular chips rather than dark uniform
+        // dashes. Their spin and impact times come from the same launch.
+        float d=.39f+2.82f*sq(rn(j+74));
         if(y<level){
-            float a=strength*E(0,.12,u);
-            seg(c,x,y,x+d*R(j),y+d*.74,d,0x473425,a*.72);
-            seg(c,x-1,y-1,x+d*R(j)-1,y+d*.74-1,d*.31,0xf4dfc5,a*.61);
+            float a=strength*E(0,.13,u)*E(0,7,level-y);
+            float angle=6.28f*rn(j+23)+u*R(j+61)*6;
+            float dx=d*sn(angle),dy=d*sn(angle+1.571f);
+            if(j%4==0)haze(c,x,y-7*u,7+23*u,6+14*u,0xe6d9bd,a*.36);
+            if(a<.001f)continue;
+            cairo_move_to(c,x-dx,y-dy);
+            cairo_line_to(c,x+.54f*dy,y-.54f*dx);
+            cairo_line_to(c,x+dx,y+dy);
+            cairo_line_to(c,x-.43f*dy,y+.43f*dx);
+            cairo_close_path(c);ink(c,j%3?0x625346:0x9b8262,a*.85);cairo_fill(c);
+            seg(c,x-dx,y-dy,x+.54f*dy,y-.54f*dx,.37f,0xf4dfc5,a*.74);
         }else{
-            float v=u-.59f-.31f*rn(7*j);
+            float v=u-sqrtf(w.apex*(.9f+.31f*rn(4*j+8))/196.f);
             if(v<0 || v>1.11)continue;
             float a=strength*E(1.11,.21,v)*E(0,.14,v);
             float h=4*v*(1-v)*(11+rn(j)*19);
@@ -185,7 +195,7 @@ inline void expose(cairo_t*c,const Grade&k){
             l=ler(l,p.green-16-cool,crown*plant);
             l=ler(l,p.ice+19-cool,.89f*frost*E(73,2,cap));
             l=ler(l,225+17*p.rough-cool,foam*.86f);
-            l=ler(l,198-cool,.17f+.24f*E(37,0,z));
+            l=ler(l,198-cool,.092f+.29f*E(37,0,z));
             float leaf=.56f*crown*plant;
             float r=l+13-12*leaf+9*sun.warm-.56f*cool;
             float g=l+6*leaf;

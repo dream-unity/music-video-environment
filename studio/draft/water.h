@@ -196,6 +196,9 @@ inline void surface(View view,const SeaState& s){
     lamp=mix(lamp,1000+6*(t-238),dusk);
     float power=mix(float(solar.life),.81f,crescent+dusk)*(1-s.moon)*(1-.72f*s.rise);
     const float exposure=.64f+.51f*s.energy;
+    // Match the cover exactly. Develop the darker troughs with the
+    // incoming swell, keeping the highlights below the glare threshold.
+    const float detail=ease(.15f,3.2f,s.t);
     for(int y=288;y<H;y++){
         float d=(y+level-282.f)/233.f;
         float foreshorten=.29f+1.29f*d;
@@ -309,7 +312,7 @@ inline void surface(View view,const SeaState& s){
                 // Their spacing opens toward the camera.
                 float ridge=g.value(.027f*x+.09f*t,.43f*offsetY-.65f*t+.27f*angle);
                 float hatch=19*bell((ridge-.27f)*5.f)-18*bell((ridge+.09f)*5.7f);
-                calm+=hatch+8*ripple+6*rough;
+                calm+=hatch+8*ripple+6*rough+detail*(.17f*hatch+2*ripple+2*rough);
                 calm+=s.glare*(17*channel+29*track+26*slender*track)+
                        power*path*(22+41*bright+32*slender);
                 // Keep the lunar halo intact as the tide goes slack.
@@ -317,7 +320,10 @@ inline void surface(View view,const SeaState& s){
             }
             float blend=ease(1045,1142,x);
             float a=coast*mix(alphaMin,alphaMax,blend);
-            float out=mix(231.f,lum,fade);
+            // Keep the narrow shadow at a reflection boundary below
+            // the glare rather than clipping the lit facets to white.
+            float etch=clamp((231-lum)*.023f)*s.shelter*detail;
+            float out=mix(231.f,lum+etch*std::clamp(.2f*(lum-207),-11.f,2.f),fade);
             byte *ptr=view.pixel(x,y);
             paint(ptr+4,out,a);
             paint(ptr,.5f*(prev+out)+6.f*g.at(x,y),a);

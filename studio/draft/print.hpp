@@ -30,32 +30,57 @@ struct Print {
   }
 };
 inline Print& print(){static Print p;return p;}
-// Do not bring hatching from a static crest back into the animated water,
-// or from the original clouds into the night sky or new terrain.
-void project(cairo_surface_t*target,const Grade&k,lens::Mark camera) {
-  auto&source=print();
-  float land=(1-fcl(k.volc+k.jungle+k.glacier))*(1-k.ash)*(1-k.impact);
-  if(land<=.001f)return;
+// On a locked camera the original strokes can be mapped to output
+// pixels once. Keep only fine engraving, without the painted waterfall,
+// static crests or either gull. The coast mask then follows the moving
+// ridgeline, so exposed sky never acquires rock grain.
+struct Relief {
+  static constexpr int width=lens::width*570/W,rows=lens::height*327/H;
+  struct Grain {float original,rock;};
+  Grain field[rows][width];
+  Relief(const Print&source){
+    const auto& g=ocean::grain();
+    for(int y=0;y<rows;y++)for(int x=0;x<width;x++){
+       float u=(x+.5f)*W/lens::width,v=(y+.5f)*H/lens::height;
+       float clear=E(327,291,v)*E(570,412,u);
+       float margin=E(ridge[int(u)]+1,ridge[int(u)]+13,v);
+       float original=source.sample(u*source.w/W-.5f,v*source.h/684.f-.5f);
+       // Alternate the strike of the exposed bed at each fault. Sample
+       // the lower slope at the native spacing of the pen nib.
+       float bend=8*g.value(.016f*u,.033f*v)+2*g.value(.074f*u,.065f*v);
+       float i=19+abs(fmodf(.85f*x+.11f*y+bend+383,650)-325);
+       float j=181+abs(fmodf(.83f*y+.13f*x+bend+40,238)-119);
+       // Break up mirror seams where the sampler changes direction.
+       float taper=E(0,21,i-19)*E(325,301,i-19)*E(0,17,j-181)*E(119,103,j-181);
+       float alternate=source.sample(340-i,256+(.21f*i-.69f*(j-181)));
+       float rock=ler(alternate,source.sample(i,j),taper);
+       field[y][x]={.84f*clear*margin*original,.82f*rock*clear};
+    }
+  }
+};
+void project(cairo_surface_t*target,const Grade&k,lens::Mark) {
+  static const Relief plate(print());
+  const float clear=(1-k.ash)*(1-k.impact)*(1-.31f*k.storm);
+  if(clear<.001f)return;
+  const float land=1-fcl(k.volc+k.jungle+k.glacier);
+  const float reveal=E(.25,7.2,k.t);
   int pitch=cairo_image_surface_get_stride(target)/4;
   auto data=(unsigned*)cairo_image_surface_get_data(target);
-  float mx[lens::width],weight[lens::width],threshold[lens::width];
-  for(int i=0;i<lens::width;i++){
-    float x=camera.x+((i+.5f)/lens::width-.5f)*1440/camera.z;
-    mx[i]=x*source.w/1440.f-.5f;
-    weight[i]=E(572,357,x)*land*.72f*(1-E(.25,7.2,k.t)*E(480,331,x));
-    threshold[i]=ridge[std::clamp(int(x),0,1439)];
+  float bare[Relief::width],scarp[Relief::width];
+  for(int i=0;i<Relief::width;i++){
+    float x=(i+.5f)*W/lens::width;
+    float fold=reveal*E(480,331,x);
+    bare[i]=clear*land*(1-fold);
+    scarp[i]=clear*fold*(1-.79f*k.volc);
   }
-  for(int j=0;j<lens::height;j++){
-    float y=camera.y+((j+.5f)/lens::height-.5f)*536/camera.z;
-    float shore=E(327,262,y);
-    if(!shore)break;
+  for(int j=0;j<Relief::rows;j++){
+    int y=(j*H+H/2)/lens::height;
     unsigned *row=data+j*pitch;
-    float py=y*source.h/684.f-.5f;
-    for(int i=0;i<lens::width*572/1440;i++){
-      float v=E(threshold[i]+2,threshold[i]+14,y)*weight[i]*shore;
-      if(v<.001f) continue;
+    for(int i=0;i<Relief::width;i++){
+      const auto &grain=plate.field[j][i];
+      float exposed=1-coastmask[y][(i*W+W/2)/lens::width];
       unsigned c=row[i];
-      float d=source.sample(mx[i],py)*v;
+      float d=grain.original*bare[i]+grain.rock*scarp[i]*exposed;
       row[i]=rgb(((c>>16)&255)+d,((c>>8)&255)+d,(c&255)+d);
     }
   }

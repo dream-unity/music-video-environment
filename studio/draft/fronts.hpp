@@ -99,7 +99,9 @@ struct Divide {
    const float sunAngle=.60f+.28f*sun.azimuth*motion;
    const float dusk=34*k.night+21*k.storm+78*k.ash;
    const float warmth=18*sun.warm*(1-k.night);
-   for(int y=0;y<rows;y++)std::copy_n(openSky[y],width,coastmask[y]);
+   // Reset both the far divide and the lower edge of the near fold
+   // before reprojecting them, including on out-of-order seeks.
+   for(int y=0;y<244;y++)std::copy_n(openSky[y],width,coastmask[y]);
    if(strength<.001f)return;
    for(int x=0;x<width;x++){
      // Slip proceeds from the older, western thrust towards the sea.

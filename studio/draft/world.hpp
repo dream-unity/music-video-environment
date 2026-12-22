@@ -51,6 +51,21 @@ struct Texture {
     for(int j=0;j<h;j++)for(int i=0;i<w;i++){auto*q=dat+(top+j)*stride+4*(i+left);p[j*w+i]=(.65f*q[1]+.27f*q[2]+.08f*q[0]);}
     cairo_surface_destroy(im);
  }
+ // The deformed plates are sampled between texels throughout a geological
+ // transition. Recover part of the attenuated contrast once when loading.
+ // Bound the correction by the local range to avoid pale outlines.
+ void carve(){
+    auto copy=p;
+    for(int y=1;y<h-1;y++)for(int x=1;x<w-1;x++){
+       int i=y*w+x;
+       const float *q=copy.data()+i;
+       float low=min({q[-1],q[1],q[w],q[-w]});
+       float high=max({q[-1],q[1],q[w],q[-w]});
+       float mean=.25f*(q[-1]+q[1]+q[w]+q[-w]);
+       float gain=clamp(.64f*(q[0]-mean),-9.f,9.f);
+       p[i]=clamp(q[0]+gain,min(q[0],low-3.f),max(q[0],high+3.f));
+    }
+ }
  float at(float x,float y)const{
     x=clamp(x,0.f,w-1.001f);y=clamp(y,0.f,h-1.001f);int u=x,v=y;float a=x-u,b=y-v;auto*s=&p[v*w+u];
     return ler(ler(s[0],s[1],a),ler(s[w],s[w+1],a),b);
@@ -73,7 +88,12 @@ void setup(){
  auto fp=fopen("../night/stars.gray","rb");
  if(!fp){perror("stars.gray");abort();}
  for(auto &i:sky.p){int x=fgetc(fp);if(x<0)abort();i=x;}fclose(fp);
- if(filesystem::exists("epoch0.png"))for(int i=0;i<3;i++)future[i].read(("epoch"+to_string(i)+".png").c_str());else for(auto&f:future)f=base;
+ if(filesystem::exists("epoch0.png")){
+   for(int i=0;i<3;i++){
+     future[i].read(("epoch"+to_string(i)+".png").c_str());
+     future[i].carve();
+   }
+ }else for(auto&f:future)f=base;
  setupWaves();
  for(int x=0,j=0;x<W;x++){
    while(ridgepts[j+1].x<x)++j;
@@ -263,7 +283,7 @@ void atmosphere(cairo_t*cr,const Grade &k) {
              float descent=gs((tx-center)/(16+length*.06))*E(164,180,ty)*E(321,295,ty);
              b+=k.jungle*descent*(12+19*sn(dt*6.f-t*17.f+.51f*tx)+11*sn(dt*7.1f-t*15.f-1.17f*tx));
           }
-          L=ler(L,(b-187)*.93+189,blend*.94f);
+          L=ler(L,(b-187)*1.045+186,blend*.977f);
         }
       }
       if(field>.001f){

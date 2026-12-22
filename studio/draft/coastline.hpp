@@ -2,6 +2,7 @@
 #include "terrace.hpp"
 #include "world.hpp"
 #include "littoral.hpp"
+#include "orogeny.hpp"
 namespace tide {
 constexpr int pearl=0xfffae2,gold=0xffce6c,umber=0x593b22,shine=0xfffff4;
 void spark(cairo_t*c,double x,double y,double s,double a,int col=pearl) {
@@ -18,6 +19,7 @@ void orbit(cairo_t*c,double x,double y,double rx,double ry,double thickness,int 
  ink(c,col,a);cairo_set_line_width(c,thickness);cairo_stroke(c);
 }
 void skyart(cairo_t*c,const Grade& k){
+ massif::cascade(c,k);
  littoral::expose(c,k);
  double n=k.night,t=k.t;
  if(n>.002) {

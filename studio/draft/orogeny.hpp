@@ -30,12 +30,43 @@ struct Cycle {
    reveal=E(.25,7.2,t)*(1-.98f*k.volc);
  }
 };
+struct Falls {
+ float x,lip,awake,flow;
+ Falls(const Grade&k,const Cycle&v){
+    x=287-24*v.cut+16*v.east;
+    lip=328-(86+60*v.east-43*v.cut+15*v.spring);
+    awake=E(1,6,k.t)*(1-k.volc)*(1-.97f*k.glacier)*(1-k.ash);
+    flow=.08f+.92f*v.wet;
+ }
+};
 struct Fold {
  static constexpr int nx=485,nz=162,ny=265;
  struct Cell {float a,b,c,rough,runoff,lode;};
  Cell cell[nx][nz];
+ // Trace exposed facets along eroded gullies in screen space. A direct
+ // extrusion of the elevation samples leaves long vertical stripes where
+ // a single rock step occupies several rows. Keep the erosion map fixed,
+ // and advect the moving silhouette and its sky mask together.
+ struct Facet { int x; float u,patina,skyInk; };
+ Facet face[244][nx];
+ float tone[244][nx],rimAt[nx];
  Fold(){
    auto&g=ocean::grain();
+   for(int y=0;y<244;y++)for(int x=0;x<nx;x++){
+      float angle=sn(.021f*x+.014f*y);
+      float v=(x-.23f*y*angle);
+      float f=4.5f*g.value(.021f*v,.030f*y)+1.7f*g.value(.055f*v,.085f*y)
+             +.57f*g.value(.14f*v,.19f*y);
+      float sx=clamp(x+f+angle*3,0.f,nx-1.001f);
+      int a=int(sx);
+      float vein=g.value((v+f)*.174f,(y-.23f*x)*.077f);
+      float accent=gs((vein-.09f)*5)-gs((vein+.19f)*5);
+      float hatch=base.at(33+x*.52f+.18f*y,78+.57f*y+21*sn(.009f*x))-151;
+      float laid=sn(y*.92f-x*.55f+.74f*sn(x*.28f)+.55f*sn(.33f*y));
+      hatch+=11*laid*E(179,95,hatch+143);
+      float skyInk=194+27*E(0,169,y)+3*R(y*W+x);
+      face[y][x]={a,sx-a,accent*15+8*vein+hatch*.57f,skyInk};
+   }
    for(int i=0;i<nx;i++)for(int j=0;j<nz;j++){
       float u=i+13*g.value(.014f*i,.025f*j)+3*g.value(i*.047f,j*.06f);
       float v=j+8*g.value(.027f*i,.023f*j);
@@ -69,8 +100,6 @@ struct Fold {
    float snowline=167-112*v.ice-11*sn(.29f*t);
    for(int i=0;i<nx;i++){
      float*alt=h[i%2],*left=h[(i+1)%2];
-     float mix=v.reveal*E(480,331,i);
-     if(mix<.001f)continue;
      float rim=249.f,prev=rim,old=142;
      float col[ny]={};
      float pass=gs((i+75-637*E(115.96,118.7,t))/148)*B(t,114,116,118,120);
@@ -100,24 +129,36 @@ struct Fold {
        }
        prev=y;
      }
-     for(int y=0;y<244;y++){
+     rimAt[i]=rim;
+     for(int y=0;y<244;y++)tone[y][i]=col[y];
+   }
+   for(int y=0;y<244;y++){
+     for(int i=0;i<nx;i++){
+       float mix=v.reveal*E(480,331,i);
        float a=mix*E(244,157,y);
        if(a<.001f)continue;
-       float cover=fcl(y+1.f-rim);
+       const auto &rake=face[y][i];
+       int u=rake.x;
+       float cover=ler(fcl(y+1.f-rimAt[u]),fcl(y+1.f-rimAt[u+1]),rake.u);
+       float rock=ler(tone[y][u],tone[y][u+1],rake.u);
        auto &p=data[y*pitch+i];
        float r=p>>16&255,g=p>>8&255,b=p&255;
        // Sky is exposed as rock is lost. Use the same moving stars as the
        // surrounding print and keep the cloud mask attached to the skyline.
-       float day=194+27*E(0,169,y)+9*sn(.018f*i-.42f*t+.04f*y)+3*R(y*W+i);
-       float st=sky.at(171+i*1.35f-62*sn(.113f*t),88+2.05f*y+24*sn(t*.147f));
-       float air=ler(day,61+.83f*(st-73)+84*E(0,184,y),k.night)-23*k.storm-95*k.ash;
-
-       air+=.21f*(base.at(i*.44f+319,y*.39f)-195.f)+5*sn(.015f*i+.017f*y+.4f*t);
-       float hatch=base.at(33+i*.52f+.18f*y,78+.57f*y+21*sn(.009f*i))-151;
-       float laid=sn(y*.92f-i*.55f+.74f*sn(i*.28f)+.55f*sn(.33f*y));
-       hatch+=11*laid*E(179,95,hatch+143);
-       float land=col[y]/max(.001f,cover)+hatch*.61f+R(y*nx+i)*5+7*sun;
-       land=ler(land,211-shade,.35f*E(73,180,y));
+       float air=0;
+       if(cover<1){
+         float day=rake.skyInk+9*sn(.018f*i-.42f*t+.04f*y);
+         air=day;
+         if(k.night>0){
+           float st=sky.at(171+i*1.35f-62*sn(.113f*t),88+2.05f*y+24*sn(t*.147f));
+           air=ler(day,61+.83f*(st-73)+84*E(0,184,y),k.night);
+         }
+         air+=.21f*(base.at(i*.44f+319,y*.39f)-195.f)+5*sn(.015f*i+.017f*y+.4f*t)
+              -23*k.storm-95*k.ash;
+       }
+       float land=rock/max(.001f,cover)+rake.patina+7*sun;
+       land=ler(land,208-shade,.25f*E(73,180,y));
+       land+=21*gs((y-ler(rimAt[u],rimAt[u+1],rake.u)-.45f)*1.1f);
        float l=ler(air,land,cover);
        float cool=21*k.night+13*v.ice;
        float hot=warmth*16*(1-k.night);
@@ -132,13 +173,9 @@ struct Fold {
 // time, so they spread apart as gravity accelerates them into the pool.
 inline void spill(cairo_t*c,const Grade&k,const Cycle&v){
  float t=k.t;
- float awake=E(1,6,t)*(1-k.volc)*(1-.97f*k.glacier)*(1-k.ash);
- if(awake<.003f)return;
- float erosion=v.cut;
- float drop=86+60*v.east-43*erosion+15*v.spring;
- float lip=328-drop;
- float x0=287-24*erosion+16*v.east;
- float flow=.08f+.92f*v.wet;
+ const Falls falls(k,v);
+ if(falls.awake<.003f)return;
+ const float erosion=v.cut,lip=falls.lip,x0=falls.x,awake=falls.awake;
  auto im=cairo_get_target(c);
  cairo_surface_flush(im);
  auto pix=(uint32_t*)cairo_image_surface_get_data(im);
@@ -157,12 +194,25 @@ inline void spill(cairo_t*c,const Grade&k,const Cycle&v){
      if(a<.001f)continue;
      auto &p=pix[y*pitch+x];
      float bed=grain.value(x*.069f-y*.019f,y*.014f)+.5f*grain.value(.16f*x,.057f*y);
-     float l=base.at(45+(x-197)*.71f,141+.45f*(y-143));
-     float val=ler(l,105+57*bed,.34f)+11*sn(.39f*y+.12f*x+bed)-42*k.night+19*u;
+     // Fractures slope with the cliff. Match the scales on both axes
+     // so the wall behind the streams keeps the grain of the print.
+     float l=base.at(22+(x-197)*1.13f+3*bed,92+.91f*(y-143)+7*bed);
+     float fault=grain.value(.21f*x-.086f*y+.33f*bed,.059f*y);
+     float rim=gs((fault-.17f)*4.6f)-gs((fault+.13f)*5);
+     float val=ler(l,91+65*bed,.44f)+18*rim+10*sn(.48f*y+.13f*x+bed)-42*k.night+19*u;
      p=rgb(ler(p>>16&255,val+12,a),ler(p>>8&255,val,a),ler(p&255,val-17,a));
    }
  }
  cairo_surface_mark_dirty(im);
+}
+// Draw the falling water on the final 1080-line surface. Keep the wet
+// rock and distant mist in the earlier pass beneath it. Motion is derived
+// from song time, including the side jets and the spray at the foot.
+inline void cascade(cairo_t*c,const Grade&k){
+ const float t=k.t;
+ const Falls falls(k,Cycle(k));
+ if(falls.awake<.003f)return;
+ const float x0=falls.x,lip=falls.lip,flow=falls.flow,awake=falls.awake;
  for(int m:{-1,1,0}){
    float power=m?E(m>0?.34f:.48f,1,flow)*(.53f+.46f*sn(.18f*t+m*1.56f)):.56f+.44f*flow;
    float a=power*awake;
@@ -170,44 +220,83 @@ inline void spill(cairo_t*c,const Grade&k,const Cycle&v){
    float x=x0+(m==1?57:m==-1?-47:0),top=lip+(m==1?23:m==-1?36:0);
    float width=(m?7.7f:16.8f)*(.37f+power*.78f),height=327-top;
    float jet=9+16*power+4*m;
-   float light=1-.24f*k.night;
-   for(int q=0;q<83;q++){
-      float s=(q/82.f-.5f)*2.f;
-      float seam=.63f+.31f*sn(s*11+2.7f*m+.78f*sn(1.71f*t))+.12f*sn(51*s+.91*t);
-      float volume=(.27f+.56f*rn(31*q+74*m))*seam;
-      float ripple=sn(11*s+.41f*t)*(.44f+1.32f*power);
-      float u0=x+s*width;
-      float offset=2*sn(q*.17f)+.38f*R(q+5);
-      float x1=u0+jet+3.2f*s+ripple+1.8f*R(54*q);
-      cairo_move_to(c,u0-9,top-2+offset);
-      cairo_curve_to(c,u0+4+ripple,top-4+offset,u0+jet*.56f,top+height*.16f,x1,327+offset);
-
-      float strength=fcl(1.18f-abs(s)*.65f);
-      int pigment=(q%7==0?0x474239:q%4?0xfffee8:0xc2d5cb);
-      ink(c,pigment,a*volume*strength*light*1.36f);
-      cairo_set_line_width(c,.55+1.18*volume);cairo_stroke(c);
-      float f=rem(rn(q+923)+t*(.83f+.28f*volume));
-      for(int j=0;j<2;j++){
-         float h=rem(f+.5f*j),age=h*h;
-         float px=u0+(x1-u0)*(.92f*h+.08f*age)+2*sn(9*s+t+h)*age;
-         float py=top+age*height+offset;
-         seg(c,px,py,px+.6+h,py+h*10,volume*1.78,0xfffef6,light*a*E(1,.82,h)*.72f);
+   float light=1-.25f*k.night-.21f*k.storm;
+   float sprayLight=light*fcl((m?1.68f:1.30f)*a);
+   // The advancing sheet stretches under gravity. Resolve each surface
+   // sample once in flight coordinates. Eddies travel with the stream
+   // and break up the rim before it disappears into the plunge pool.
+   const auto &g=ocean::grain();
+   auto im=cairo_get_target(c);
+   cairo_surface_flush(im);
+   auto pix=(uint32_t*)cairo_image_surface_get_data(im);
+   int pitch=cairo_image_surface_get_stride(im)/4;
+   float sx=float(cairo_image_surface_get_width(im))/W;
+   float sy=float(cairo_image_surface_get_height(im))/H;
+   int first=max(0,int((x-width-19)*sx));
+   int last=min(cairo_image_surface_get_width(im),int((x+jet+width+20)*sx));
+   for(int row=max(0,int((top-7)*sy));row<332*sy;row++){
+      float y=(row+.5f)/sy;
+      float u=fcl((y-top+2)/height);
+      float foot=E(330,306,y);
+      float h=sqrtf(u);
+      float center=x-6+(jet+6)*h+1.15f*sn(4*h+.93f*t)*h;
+      float span=width*(1-.12f*sn(4*h))+1.5f*u;
+      float clock=h-t*(.86f+.04f*m);
+      for(int col=first;col<last;col++){
+         float offset=(col+.5f)/sx-center;
+         float arch=2*sn(.34f*offset+m)+.67f*sn(offset+.61f*t);
+         float z=y-top+2-arch;
+         float v=offset/span;
+         if(abs(v)>1.57f||z<-1)continue;
+         float ripple=g.value(.23f*offset+2*m,5*h-.85f*t);
+         float seam=.55f*sn(8*v+.18f*t)+.37f*sn(31*v+.42f*t);
+         float fi=offset+.85f*ripple+.48f*seam+h*(.82f+u)*sn(4*v+.29f*t);
+         float spray=g.value(.72f*fi,13*clock);
+         float lace=g.value(.46f*fi+.25f*spray,7.2f*clock);
+         float crest=g.value(.23f*fi+h+.38f*lace,h*3.23f-.32f*t);
+         float foam=.41f*lace+.34f*crest+.18f*spray+.24f*ripple;
+         float a1=E(-.7f,.95f,z)*E(1.12f,.57f,abs(v)-foam*(.25f+.24f*u));
+         float alpha=a1*fcl(.95f+.38f*foam)*foot*sprayLight;
+         if(alpha<.002f)continue;
+         float shadow=E(-.19f,-.68f,crest+.52f*lace+.21f*seam);
+         float l=227+42*foam+10*spray-52*shadow+12*gs(.75f*z)-13*k.night;
+         auto &p=pix[row*pitch+col];
+         p=rgb(ler(p>>16&255,l+8-12*shadow,alpha),
+               ler(p>>8&255,l+3,alpha),ler(p&255,l-10+9*shadow,alpha));
       }
+   }
+   cairo_surface_mark_dirty(im);
+   haze(c,x+jet,326,48*power+13,12+power*12,0xfffdf0,.96*sprayLight);
+   for(int q=0;q<63;q++){
+      float s=R(q*13+19);
+      float flight=rem(rn(q+923)+t*(.84f+.19f*rn(q+311)));
+      float age=flight*flight;
+      float px=x-6+(jet+6)*flight+s*(width+5*age)+1.9f*sn(11*s+t+flight);
+      float py=top+age*height;
+      float alpha=sprayLight*E(.03,.23,flight)*E(1,.81,flight);
+      seg(c,px,py,px+.37f+flight*.57f,py+1.86f+flight*6,.44f+rn(q)*.5f,0xfffefa,alpha*.48f);
+      dab(c,px+4*s*age,py,.34f+age*.32f,0xfffffe,alpha);
    }
    for(int j=0;j<190;j++){
       float w=rem(.89f*t+rn(j*24+3));
       float xx=x+jet+width*R(42*j+1)+w*(21*R(431*j+7)+7);
       float yy=327-4*w*(1-w)*(4+16*rn(78*j+13));
-      dab(c,xx,yy,.29+.82*rn(j+11),0xfffbe4,a*(1-w)*.68f);
+      dab(c,xx,yy,.29+.82*rn(j+11),0xfffbe4,sprayLight*E(0,.12,w)*(1-w)*.93f);
    }
    for(int j=0;j<33;j++){
       float s=rem(t*(.62f+.28f*rn(j+32))+rn(14*j+3));
       float xx=x+jet+(R(5*j+7)*40+9*s)*s,yy=326-s*(1-s)*(35+rn(j+4)*58);
-      haze(c,xx,yy,9+36*s,6+19*s,0xfffce3,a*(1-s)*.46f);
+      haze(c,xx,yy,9+36*s,6+19*s,0xfffce3,sprayLight*E(0,.14,s)*(1-s)*.41f);
    }
    for(int j=0;j<8;j++){
       float s=rem(.41f*t+j*.125f);
-      oval(c,x+jet+8*s,327+3*s,s*47,1.5*s,0xffffed,.58*a*(1-s));
+      float r=s*48*power;
+      if(r<.1f)continue;
+      cairo_save(c);
+      cairo_translate(c,x+jet+8*s,327+5*s);cairo_scale(c,1,.12);
+      cairo_arc(c,0,0,r,.19+1.1*s,2.89);
+      cairo_restore(c);ink(c,0xfffdee,.69*sprayLight*E(0,.16,s)*(1-s));
+      cairo_set_line_width(c,.72);cairo_stroke(c);
    }
  }
 }
